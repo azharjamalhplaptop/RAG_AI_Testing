@@ -1,0 +1,57 @@
+name: Enterprise AI Testing Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  ai-testing:
+    # Use a self-hosted machine that already has Ollama and llama3 installed.
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify Ollama and model
+        run: ollama list
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m playwright install chromium
+
+      - name: Prepare reports folder
+        run: python -c "from pathlib import Path; Path('reports').mkdir(parents=True, exist_ok=True)"
+
+      - name: Build knowledge base
+        run: python build_knowledge_base.py
+
+      - name: Execute AI regression tests
+        run: >-
+          python -m pytest -v
+          --json-report
+          --json-report-file=reports/results.json
+          --html=reports/regression_report.html
+          --self-contained-html
+
+      - name: Generate final AI QA report
+        if: always()
+        run: python generate_final_report.py
+
+      - name: Upload test reports and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Testing-Reports
+          path: reports/
+          if-no-files-found: warn
